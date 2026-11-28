@@ -2,9 +2,10 @@
 
 import customtkinter as ctk
 from config import WIN_TITLE, WIN_SIZE, WIN_MINSIZE
-from views.login_view    import LoginView
+from database.connection import close_db
+from views.login_view import LoginView
 from views.register_view import RegisterView
-from views.main_view     import MainView
+from views.main_view import MainView
 
 
 class App(ctk.CTk):
@@ -15,6 +16,7 @@ class App(ctk.CTk):
         self.geometry(WIN_SIZE)
         self.minsize(*WIN_MINSIZE)
         self._current_view = None
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.show_login()
 
     # ── Điều hướng ──────────────────────────────────────────────────────────
@@ -27,7 +29,7 @@ class App(ctk.CTk):
         self._clear()
         view = LoginView(
             self,
-            on_login=lambda: self.show_main(),   # tạm: vào thẳng MainView
+            on_login=self.show_main,
             on_register=self.show_register,
         )
         view.place(relx=0, rely=0, relwidth=1, relheight=1)
@@ -37,7 +39,7 @@ class App(ctk.CTk):
         self._clear()
         view = RegisterView(
             self,
-            on_register=self.show_login,         # tạm: sau đăng ký → về Login
+            on_register=self.show_login,
             on_back=self.show_login,
         )
         view.place(relx=0, rely=0, relwidth=1, relheight=1)
@@ -53,10 +55,12 @@ class App(ctk.CTk):
         view.place(relx=0, rely=0, relwidth=1, relheight=1)
         self._current_view = view
 
+    def _on_close(self):
+        close_db()
+        self.destroy()
+
 
 # ── Entry point ───────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     app = App()
-    # Bỏ comment dòng dưới để xem thẳng MainView khi thiết kế:
-    # app.show_main()
     app.mainloop()
