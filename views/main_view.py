@@ -189,6 +189,7 @@ class MainView(ctk.CTkFrame):
         self.selected_note_id: str | None = None
         self.nav_buttons: dict[str, ctk.CTkButton] = {}
         self._search_after_id = None
+        self._load_error = ""
 
         self._build()
         self.refresh()
@@ -391,8 +392,10 @@ class MainView(ctk.CTkFrame):
     # ════════════════════════════════════════════════════════════════════════
     def refresh(self, select_note_id: str | None = None):
         keyword = self.search_entry.get().strip()
-        self.notes = NoteController.get_notes(self.user.id, self.active_filter, keyword)
-        self.count_label.configure(text=str(len(self.notes)))
+        self.notes, self._load_error = NoteController.get_notes_with_status(
+            self.user.id, self.active_filter, keyword
+        )
+        self.count_label.configure(text="—" if self._load_error else str(len(self.notes)))
 
         if select_note_id is not None:
             self.selected_note_id = select_note_id
@@ -411,6 +414,17 @@ class MainView(ctk.CTkFrame):
     def _render_list(self):
         for widget in self.list_frame.winfo_children():
             widget.destroy()
+
+        if self._load_error:
+            ctk.CTkLabel(
+                self.list_frame,
+                text=self._load_error,
+                text_color=ERROR_COLOR,
+                font=FONT_SMALL,
+                wraplength=250,
+                justify="center",
+            ).pack(pady=36, padx=12)
+            return
 
         if not self.notes:
             empty_msg = (
@@ -483,7 +497,9 @@ class MainView(ctk.CTkFrame):
 
     def _open_edit_dialog(self, note: Note):
         def _save(title: str, label: str, content: str):
-            ok, err = NoteController.update_note(note.id, title, label, content)
+            ok, err = NoteController.update_note(
+                note.id, title, label, content, user_id=self.user.id
+            )
             if ok:
                 self.refresh(select_note_id=note.id)
                 return True, ""
@@ -492,16 +508,25 @@ class MainView(ctk.CTkFrame):
         _NoteDialog(self, "Chỉnh sửa ghi chú", note=note, on_save=_save)
 
     def _toggle_star(self, note: Note):
-        NoteController.toggle_star(note.id)
+        ok, err = NoteController.toggle_star(note.id, user_id=self.user.id)
+        if not ok:
+            messagebox.showerror("Lỗi", err or "Không thể cập nhật đánh dấu.", parent=self.winfo_toplevel())
+            return
         self.refresh(select_note_id=note.id)
 
     def _soft_delete(self, note: Note):
-        NoteController.delete_note(note.id, permanent=False)
+        ok, err = NoteController.delete_note(note.id, permanent=False, user_id=self.user.id)
+        if not ok:
+            messagebox.showerror("Lỗi", err or "Không thể xóa ghi chú.", parent=self.winfo_toplevel())
+            return
         self.selected_note_id = None
         self.refresh()
 
     def _restore_note(self, note: Note):
-        NoteController.restore_note(note.id)
+        ok, err = NoteController.restore_note(note.id, user_id=self.user.id)
+        if not ok:
+            messagebox.showerror("Lỗi", err or "Không thể khôi phục ghi chú.", parent=self.winfo_toplevel())
+            return
         self.selected_note_id = None
         self.refresh()
 
@@ -514,7 +539,10 @@ class MainView(ctk.CTkFrame):
         )
         if not confirmed:
             return
-        NoteController.delete_note(note.id, permanent=True)
+        ok, err = NoteController.delete_note(note.id, permanent=True, user_id=self.user.id)
+        if not ok:
+            messagebox.showerror("Lỗi", err or "Không thể xóa vĩnh viễn ghi chú.", parent=self.winfo_toplevel())
+            return
         self.selected_note_id = None
         self.refresh()
 
@@ -564,12 +592,18 @@ class MainView(ctk.CTkFrame):
             widget.destroy()
 
         if note is None:
+            msg = (
+                self._load_error
+                if self._load_error
+                else "Chọn một ghi chú để xem chi tiết\nhoặc bấm \"＋ Thêm ghi chú\" để tạo mới."
+            )
             empty = ctk.CTkLabel(
                 self.detail,
-                text="Chọn một ghi chú để xem chi tiết\nhoặc bấm \"＋ Thêm ghi chú\" để tạo mới.",
-                text_color=MUTED,
+                text=msg,
+                text_color=ERROR_COLOR if self._load_error else MUTED,
                 font=FONT_BODY,
                 justify="center",
+                wraplength=420,
             )
             empty.grid(row=0, column=0, rowspan=4, sticky="nsew", padx=24, pady=24)
             return
